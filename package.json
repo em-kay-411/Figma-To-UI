@@ -1,0 +1,19 @@
+{
+  "name": "generate-json",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.71.2",
+    "glob": "^13.0.0",
+    "openai": "^6.16.0",
+    "postcss": "^8.5.6",
+    "postcss-scss": "^4.0.9",
+    "typescript": "^5.9.3"
+  }
+}
