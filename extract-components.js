@@ -2,11 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 const OpenAI = require('openai');
+const turndownService = require('turndown');
+const TurndownService = require('turndown');
 
 // Configuration
 const CONFIG = {
   ANGULAR_MATERIAL_PATH: '../components/src/material', // Adjust to your repo structure
-  OUTPUT_FILE: './design-system-documentation.json',
+  OUTPUT_FILE: './design-system-documentation-components-only.json',
   COMPODOC_OUTPUT: './documentation',
   OPENAI_API_KEY: process.env.OPENAI_API_KEY, // Set your API key
   MODEL: 'gpt-4-turbo-preview' // or 'gpt-3.5-turbo' for faster/cheaper
@@ -16,12 +18,19 @@ const openai = new OpenAI({
   apiKey: CONFIG.OPENAI_API_KEY
 });
 
+const tservice = new TurndownService({
+  headingStyle: 'atx',
+  codeBlockStyle: 'fenced',
+  emDelimiter: "*",
+  bulletListMarker: "-"
+});
+
 // Step 1: Run Compodoc to generate JSON documentation
 function runCompodoc() {
   console.log('Running Compodoc to generate documentation...');
   try {
     execSync(
-      `npx @compodoc/compodoc -p ../components/tsconfig.json -e json -d ${CONFIG.COMPODOC_OUTPUT} --disablePrivate --disableInternal`,
+      `npx @compodoc/compodoc -p ../components/src/material/tsconfig.json -e json -d ${CONFIG.COMPODOC_OUTPUT} --disablePrivate --disableInternal`,
       { stdio: 'inherit' }
     );
     console.log('✓ Compodoc documentation generated');
@@ -140,13 +149,16 @@ Provide only the description, no additional text.`;
 // Step 5: Process components and create comprehensive JSON
 async function processComponents(compodocData) {
   const components = [];
-  const totalComponents = compodocData.components?.length || 0;
+  const compodocDataRaw = compodocData.components || [];
+  const compodocComponents = compodocDataRaw.filter(c => c.type === 'component') || [];
+  const totalComponents = compodocComponents.length;
   let processed = 0;
   
   console.log(`\nProcessing ${totalComponents} components...`);
   
-  for (const component of compodocData.components || []) {
+  for (const component of compodocComponents) {
     processed++;
+    if(component.type !== 'component') continue; // Only process components
     console.log(`[${processed}/${totalComponents}] Processing: ${component.name}`);
     
     // Extract CSS metadata
@@ -250,31 +262,7 @@ async function processComponents(compodocData) {
         description
       });
     }
-    
-    // Generate descriptions for variants
-    const variantsWithDescriptions = [];
-    for (const variant of cssMetadata.variants) {
-      const description = await generateDescriptionWithLLM('variant', variant, {
-        component: component.name
-      });
-      variantsWithDescriptions.push({
-        name: variant,
-        description
-      });
-    }
-    
-    // Generate descriptions for sizes
-    const sizesWithDescriptions = [];
-    for (const size of cssMetadata.sizes) {
-      const description = await generateDescriptionWithLLM('size option', size, {
-        component: component.name
-      });
-      sizesWithDescriptions.push({
-        name: size,
-        description
-      });
-    }
-    
+
     // Determine category based on name/selector
     const category = determineCategory(component.name, component.selector);
     
@@ -285,33 +273,16 @@ async function processComponents(compodocData) {
       description: componentDescription,
       category,
       selector: component.selector,
-      file: component.file,
+      importSyntax: `import { ${component.name}Module } from '@angular/material/${component.name.replace('Mat', '').toLowerCase()}';`,
+      readmeMarkdown : tservice.turndown(component.readme || ''),
       
       // Metadata
       inputs,
       outputs,
       properties,
       methods,
-      
-      // Styling and variants
-      variants: variantsWithDescriptions,
-      cssClasses: cssClassesWithDescriptions,
-      sizes: sizesWithDescriptions,
-      
-      // Template information
-      templateUrl: component.templateUrl,
-      styleUrls: component.styleUrls,
-      
-      // Additional metadata
-      encapsulation: component.encapsulation,
-      changeDetection: component.changeDetection,
-      providers: component.providers || [],
-      
-      // Source information
-      sourceCode: {
-        start: component.sourceCode?.start,
-        end: component.sourceCode?.end
-      }
+
+      cssClasses: cssClassesWithDescriptions
     });
     
     // Rate limiting to avoid API throttling
